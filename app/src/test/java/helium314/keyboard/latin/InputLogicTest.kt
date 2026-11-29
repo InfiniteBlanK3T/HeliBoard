@@ -17,7 +17,6 @@ import helium314.keyboard.ShadowLocaleManagerCompat
 import helium314.keyboard.event.Event
 import helium314.keyboard.event.VietnameseCombiner
 import helium314.keyboard.event.VietnameseMethod
-import helium314.keyboard.event.VietnameseToneStyle
 import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.keyboard.MainKeyboardView
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
@@ -236,6 +235,19 @@ class InputLogicTest {
         assertEquals("vn1", text)
     }
 
+    @Test fun vniTraditionalToneMarksByDefault() {
+        switchToVni()
+        chainInput("hoa1")
+        assertEquals("hóa", text)
+    }
+
+    @Test fun vniModernToneMarksSetting() {
+        switchToVni()
+        latinIME.prefs().edit { putBoolean(Settings.PREF_VIETNAMESE_MODERN_TONE, true) }
+        chainInput("hoa1")
+        assertEquals("hoá", text)
+    }
+
     @Test fun vniNumberFieldUsesNormalCommitPath() {
         switchToVni()
         setInputType(InputType.TYPE_CLASS_NUMBER)
@@ -262,7 +274,7 @@ class InputLogicTest {
     }
 
     @Test fun vniCombinerKeepsStateAcrossLayoutSwitch() {
-        val combiner = VietnameseCombiner(VietnameseMethod.VNI, VietnameseToneStyle.TRADITIONAL)
+        val combiner = VietnameseCombiner(VietnameseMethod.VNI)
         val previousEvents = ArrayList<Event>()
         for (c in "tie6") {
             combiner.processEvent(previousEvents, Event.createEventForCodePointFromUnknownSource(c.code))
@@ -283,7 +295,7 @@ class InputLogicTest {
 
     @Test fun vniCombinerIsDisabledInNumberFields() {
         setInputType(InputType.TYPE_CLASS_NUMBER)
-        val combiner = VietnameseCombiner(VietnameseMethod.VNI, VietnameseToneStyle.TRADITIONAL)
+        val combiner = VietnameseCombiner(VietnameseMethod.VNI)
         val digit = Event.createEventForCodePointFromUnknownSource('1'.code)
         assertEquals(digit, combiner.processEvent(ArrayList<Event>(), digit))
         assertEquals("", combiner.combiningStateFeedback.toString())

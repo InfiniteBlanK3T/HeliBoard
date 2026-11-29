@@ -673,7 +673,7 @@ public final class InputLogic {
             final SettingsValues settingsValues = inputTransaction.getSettingsValues();
             final String combiningSpec = mWordComposer.getCombiningSpec();
             if (SpaceState.PHANTOM == inputTransaction.getSpaceState()
-                    && combiningSpec != null && !combiningSpec.isEmpty()
+                    && ("bn_khipro".equals(combiningSpec) || "vni".equals(combiningSpec) || "telex".equals(combiningSpec))
                     && !settingsValues.isWordConnector(codePoint)
                     && !settingsValues.isUsuallyFollowedBySpace(codePoint)) {
                 insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);

@@ -33,13 +33,13 @@ enum class VietnameseToneStyle { TRADITIONAL, MODERN }
  * recomputed as the syllable grows.
  */
 class VietnameseCombiner(
-    private val method: VietnameseMethod,
-    private val toneStyle: VietnameseToneStyle
+    private val method: VietnameseMethod
 ) : Combiner {
 
-    private val composition = VietnameseComposition(method, toneStyle)
+    private val composition = VietnameseComposition(method, VietnameseToneStyle.TRADITIONAL)
 
     override fun processEvent(previousEvents: ArrayList<Event>?, event: Event): Event {
+        composition.toneStyle = currentToneStyle()
         // Numeric and password fields rely on the normal commit / key-event paths
         // (see InputLogic.handleNonSeparatorEvent, workaround for issue #585). Composing
         // text is fragile there (OTP fields, maxLength, focus changes), so do not combine.
@@ -93,11 +93,20 @@ class VietnameseCombiner(
     }
 
     override val combiningStateFeedback: CharSequence
-        get() = composition.render()
+        get() {
+            composition.toneStyle = currentToneStyle()
+            return composition.render()
+        }
 
     override fun reset() {
         composition.clear()
     }
+
+    private fun currentToneStyle(): VietnameseToneStyle =
+        if (runCatching { Settings.getValues()?.mVietnameseModernTone }.getOrNull() == true)
+            VietnameseToneStyle.MODERN
+        else
+            VietnameseToneStyle.TRADITIONAL
 
     private fun commitAndReset(event: Event): Event {
         val converted = composition.render()
@@ -161,7 +170,7 @@ object VietnameseConverter {
  */
 class VietnameseComposition(
     private val method: VietnameseMethod,
-    private val toneStyle: VietnameseToneStyle
+    var toneStyle: VietnameseToneStyle
 ) {
     private sealed interface Element
     private class Run : Element {
