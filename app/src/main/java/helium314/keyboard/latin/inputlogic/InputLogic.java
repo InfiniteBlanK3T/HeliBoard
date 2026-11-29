@@ -665,12 +665,15 @@ public final class InputLogic {
             inputTransaction.setDidAffectContents();
         }
         if (mWordComposer.isComposingWord()) {
-            // Khipro auto-space after suggestion: when user picks a suggestion and starts composing the next word,
-            // insert space automatically, but skip it if the next character is punctuation (. , ; : ! ?) or word connector.
+            // Combiner auto-space after suggestion: when the user picks a suggestion (or types
+            // punctuation) and starts composing the next word, insert the space automatically,
+            // but skip it if the next character is punctuation (. , ; : ! ?) or a word connector.
+            // This used to be Khipro-only, but VNI/Telex (and Hangul) need it too.
             final int codePoint = event.getCodePoint();
             final SettingsValues settingsValues = inputTransaction.getSettingsValues();
+            final String combiningSpec = mWordComposer.getCombiningSpec();
             if (SpaceState.PHANTOM == inputTransaction.getSpaceState()
-                    && "bn_khipro".equals(mWordComposer.getCombiningSpec())
+                    && ("bn_khipro".equals(combiningSpec) || "vni".equals(combiningSpec) || "telex".equals(combiningSpec))
                     && !settingsValues.isWordConnector(codePoint)
                     && !settingsValues.isUsuallyFollowedBySpace(codePoint)) {
                 insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);

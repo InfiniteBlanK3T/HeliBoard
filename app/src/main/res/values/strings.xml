@@ -281,6 +281,10 @@
     <string name="shift_removes_autospace_summary">Shift removes pending autospace</string>
     <!-- Preferences item for showing popup keys in long-press popup -->
     <string name="show_popup_keys_title">Show more letters with diacritics in popup</string>
+    <!-- Preference title for modern Vietnamese tone mark placement (hoà/thuỷ/khoẻ) -->
+    <string name="prefs_vietnamese_modern_tone">Modern Vietnamese tone marks</string>
+    <!-- Preference summary for modern Vietnamese tone mark placement -->
+    <string name="prefs_vietnamese_modern_tone_summary">Place the tone on the last vowel in open oa/oe/uy syllables (hoà, thuỷ, khoẻ) instead of the traditional placement (hòa, thủy, khỏe). Applies to VNI and Telex.</string>
     <!-- Option for showing only letters defined in the current language file in long-press popup -->
     <string name="show_popup_keys_normal">Show variants defined in keyboard languages</string>
     <!-- Option for showing letters common in foreign word (previous default in many language files) -->
@@ -477,6 +481,10 @@
     <string name="subtype_baishakhi_bn_IN">%s (Baishakhi)</string>
     <!-- Description for "LANGUAGE_NAME" (Khipro) keyboard subtype with explicit keyboard layout -->
     <string name="subtype_khipro_bn">%s (Khipro)</string>
+    <!-- Description for "LANGUAGE_NAME" (VNI) keyboard subtype -->
+    <string name="subtype_vni_vi">%s (VNI)</string>
+    <!-- Description for "LANGUAGE_NAME" (Telex) keyboard subtype -->
+    <string name="subtype_telex_vi">%s (Telex)</string>
     <!-- Description for "LANGUAGE_NAME" (Compact) keyboard subtype with explicit keyboard layout -->
     <string name="subtype_generic_compact">%s (Compact)</string>
     <!-- Description for "LANGUAGE_NAME" (Phonetic) keyboard subtype with explicit keyboard layout -->

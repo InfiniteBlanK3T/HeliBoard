@@ -15,6 +15,8 @@ import helium314.keyboard.ShadowInputMethodService.Companion.selectionEnd
 import helium314.keyboard.ShadowInputMethodService.Companion.selectionStart
 import helium314.keyboard.ShadowLocaleManagerCompat
 import helium314.keyboard.event.Event
+import helium314.keyboard.event.VietnameseCombiner
+import helium314.keyboard.event.VietnameseMethod
 import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.keyboard.MainKeyboardView
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
@@ -29,6 +31,7 @@ import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.suggestions.SuggestedWords
 import helium314.keyboard.latin.suggestions.SuggestedWordInfo
 import helium314.keyboard.latin.utils.ScriptUtils
+import helium314.keyboard.latin.utils.SubtypeLocaleUtils
 import helium314.keyboard.latin.utils.SubtypeSettings
 import helium314.keyboard.latin.utils.getTimestampFormatter
 import helium314.keyboard.latin.utils.prefs
@@ -161,6 +164,141 @@ class InputLogicTest {
         latinIME.switchToSubtype(ko)
         chainInput("ㅂㄱㅑ")
         assertEquals("ㅂ갸", text)
+    }
+
+    @Test fun combineVniTyping() {
+        val vi = "vi".constructLocale()
+        val vni = SubtypeSettings.getResourceSubtypesForLocale(vi)
+            .first { SubtypeLocaleUtils.getCombiningRulesExtraValue(it) == "vni" }
+        latinIME.switchToSubtype(vni)
+        chainInput("tie6ng1")
+        assertEquals("tiếng", text)
+        chainInput(" ")
+        chainInput("d9u7o7ng2")
+        assertEquals("tiếng đường", text)
+    }
+
+    @Test fun combineTelexTyping() {
+        val vi = "vi".constructLocale()
+        val telex = SubtypeSettings.getResourceSubtypesForLocale(vi)
+            .first { SubtypeLocaleUtils.getCombiningRulesExtraValue(it) == "telex" }
+        latinIME.switchToSubtype(telex)
+        chainInput("tieengs")
+        assertEquals("tiếng", text)
+        chainInput(" ")
+        chainInput("dduwowngf")
+        assertEquals("tiếng đường", text)
+    }
+
+    private fun switchToVni(): InputMethodSubtype {
+        val vni = SubtypeSettings.getResourceSubtypesForLocale("vi".constructLocale())
+            .first { SubtypeLocaleUtils.getCombiningRulesExtraValue(it) == "vni" }
+        latinIME.switchToSubtype(vni)
+        return vni
+    }
+
+    @Test fun vniDeleteRemovesWholeCharacters() {
+        switchToVni()
+        chainInput("tie6ng1")
+        assertEquals("tiếng", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("tiến", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("tiế", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("ti", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("t", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("", text)
+    }
+
+    @Test fun vniDeleteKeepsTonePinnedToRemainingVowel() {
+        switchToVni()
+        chainInput("toan1")
+        assertEquals("toán", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("toá", text)
+    }
+
+    @Test fun vniEscapeDeletesCleanly() {
+        switchToVni()
+        chainInput("a11")
+        assertEquals("a1", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("a", text)
+    }
+
+    @Test fun vniToneWithoutVowelIsPreserved() {
+        switchToVni()
+        chainInput("vn1")
+        assertEquals("vn1", text)
+    }
+
+    @Test fun vniTraditionalToneMarksByDefault() {
+        switchToVni()
+        chainInput("hoa1")
+        assertEquals("hóa", text)
+    }
+
+    @Test fun vniModernToneMarksSetting() {
+        switchToVni()
+        latinIME.prefs().edit { putBoolean(Settings.PREF_VIETNAMESE_MODERN_TONE, true) }
+        chainInput("hoa1")
+        assertEquals("hoá", text)
+    }
+
+    @Test fun vniNumberFieldUsesNormalCommitPath() {
+        switchToVni()
+        setInputType(InputType.TYPE_CLASS_NUMBER)
+        chainInput("1525")
+        assertEquals("1525", text)
+        assertEquals("", composingText)
+    }
+
+    @Test fun vniPasswordFieldDoesNotConvert() {
+        switchToVni()
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        chainInput("mat1")
+        assertEquals("mat1", text)
+        assertEquals("", composingText)
+    }
+
+    @Test fun vniAutospaceAfterPunctuation() {
+        switchToVni()
+        latinIME.prefs().edit { putBoolean(Settings.PREF_AUTOSPACE_AFTER_PUNCTUATION, true) }
+        chainInput("toan1")
+        input('.')
+        input('a')
+        assertEquals("toán. a", text)
+    }
+
+    @Test fun vniCombinerKeepsStateAcrossLayoutSwitch() {
+        val combiner = VietnameseCombiner(VietnameseMethod.VNI)
+        val previousEvents = ArrayList<Event>()
+        for (c in "tie6") {
+            combiner.processEvent(previousEvents, Event.createEventForCodePointFromUnknownSource(c.code))
+        }
+        val layoutSwitch = Event.createSoftwareKeypressEvent(
+            Event.NOT_A_CODE_POINT,
+            KeyCode.SYMBOL,
+            0,
+            Constants.NOT_A_COORDINATE,
+            Constants.NOT_A_COORDINATE,
+            false
+        )
+        assertEquals(layoutSwitch, combiner.processEvent(previousEvents, layoutSwitch))
+        assertEquals("tiê", combiner.combiningStateFeedback.toString())
+        combiner.processEvent(previousEvents, Event.createEventForCodePointFromUnknownSource('1'.code))
+        assertEquals("tiế", combiner.combiningStateFeedback.toString())
+    }
+
+    @Test fun vniCombinerIsDisabledInNumberFields() {
+        setInputType(InputType.TYPE_CLASS_NUMBER)
+        val combiner = VietnameseCombiner(VietnameseMethod.VNI)
+        val digit = Event.createEventForCodePointFromUnknownSource('1'.code)
+        assertEquals(digit, combiner.processEvent(ArrayList<Event>(), digit))
+        assertEquals("", combiner.combiningStateFeedback.toString())
     }
 
     @Test fun emojiHangul() {
