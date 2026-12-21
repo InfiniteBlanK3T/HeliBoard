@@ -88,4 +88,67 @@ class VietnameseCompositionTest {
         assertEquals("thuở", composition("thuowr", VietnameseMethod.TELEX).render())
         assertEquals("đường", composition("dduowngf", VietnameseMethod.TELEX).render())
     }
+
+    @Test fun telexDeleteKeepsHornOnU() {
+        val composition = composition("dduowngf", VietnameseMethod.TELEX)
+        assertEquals("đường", composition.render())
+        assertTrue(composition.deleteLast())
+        assertEquals("đườn", composition.render())
+        assertTrue(composition.deleteLast())
+        assertEquals("đườ", composition.render())
+        assertTrue(composition.deleteLast())
+        assertEquals("đư", composition.render())
+        assertTrue(composition.deleteLast())
+        assertEquals("đ", composition.render())
+        assertTrue(composition.deleteLast())
+        assertEquals("", composition.render())
+    }
+
+    @Test fun telexDeleteAfterToneCarriedByO() {
+        val composition = composition("nguowif", VietnameseMethod.TELEX)
+        assertEquals("người", composition.render())
+        assertTrue(composition.deleteLast())
+        assertEquals("ngườ", composition.render())
+        assertTrue(composition.deleteLast())
+        assertEquals("ngư", composition.render())
+        assertTrue(composition.deleteLast())
+        assertEquals("ng", composition.render())
+    }
+
+    @Test fun replayedDisplayTextIsNotConverted() {
+        val vni = VietnameseComposition(VietnameseMethod.VNI, VietnameseToneStyle.TRADITIONAL)
+        "a1".forEach { vni.appendDisplayText(it.code) }
+        assertEquals("a1", vni.render())
+        assertTrue(vni.deleteLast())
+        assertEquals("a", vni.render())
+
+        val telex = VietnameseComposition(VietnameseMethod.TELEX, VietnameseToneStyle.TRADITIONAL)
+        "user@example.com".forEach { telex.appendDisplayText(it.code) }
+        assertEquals("user@example.com", telex.render())
+        assertTrue(telex.deleteLast())
+        assertEquals("user@example.co", telex.render())
+    }
+
+    @Test fun replayedPrecomposedWordDeletesOneAtATime() {
+        val composition = VietnameseComposition(VietnameseMethod.TELEX, VietnameseToneStyle.TRADITIONAL)
+        "đường".forEach { composition.appendDisplayText(it.code) }
+        assertEquals("đường", composition.render())
+        assertTrue(composition.deleteLast())
+        assertEquals("đườn", composition.render())
+        assertTrue(composition.deleteLast())
+        assertEquals("đườ", composition.render())
+        assertTrue(composition.deleteLast())
+        assertEquals("đư", composition.render())
+        assertTrue(composition.deleteLast())
+        assertEquals("đ", composition.render())
+        assertTrue(composition.deleteLast())
+        assertEquals("", composition.render())
+    }
+
+    @Test fun replayedPrecomposedWordStillCombinesNewKeys() {
+        val composition = VietnameseComposition(VietnameseMethod.TELEX, VietnameseToneStyle.TRADITIONAL)
+        "tieng".forEach { composition.appendDisplayText(it.code) }
+        composition.appendRaw('s'.code)
+        assertEquals("tiéng", composition.render())
+    }
 }

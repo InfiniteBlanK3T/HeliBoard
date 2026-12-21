@@ -197,6 +197,100 @@ class InputLogicTest {
         return vni
     }
 
+    private fun switchToTelex(): InputMethodSubtype {
+        val telex = SubtypeSettings.getResourceSubtypesForLocale("vi".constructLocale())
+            .first { SubtypeLocaleUtils.getCombiningRulesExtraValue(it) == "telex" }
+        latinIME.switchToSubtype(telex)
+        return telex
+    }
+
+    @Test fun telexHoldingDeleteKeepsHornOnU() {
+        switchToTelex()
+        chainInput("nguowif")
+        assertEquals("người", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("ngườ", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("ngư", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("ng", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("n", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("", text)
+    }
+
+    @Test fun telexDeleteOfĐườngKeepsUoHorn() {
+        switchToTelex()
+        chainInput("dduowngf")
+        assertEquals("đường", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("đườn", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("đườ", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("đư", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("đ", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("", text)
+    }
+
+    @Test fun telexRestartedWordDeleteDoesNotReconvert() {
+        switchToTelex()
+        chainInput("tesst")
+        assertEquals("test", text)
+        input(' ')
+        assertEquals("test ", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("test", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("tes", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("te", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("t", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("", text)
+    }
+
+    @Test fun telexRestartedWordWithLeadingPrecomposedCharDeletesOneAtATime() {
+        switchToTelex()
+        chainInput("ddang")
+        assertEquals("đang", text)
+        input(' ')
+        assertEquals("đang ", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("đang", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("đan", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("đa", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("đ", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("", text)
+    }
+
+    @Test fun vniRestartedEmailRangeKeepsSeparator() {
+        switchToVni()
+        latinIME.prefs().edit { putBoolean(Settings.PREF_URL_DETECTION, true) }
+        chainInput("abc@def.com")
+        assertEquals("abc@def.com", text)
+        input(' ')
+        assertEquals("abc@def.com ", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("abc@def.com", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("abc@def.co", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("abc@def.c", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("abc@def.", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("abc@def", text)
+    }
+
     @Test fun vniDeleteRemovesWholeCharacters() {
         switchToVni()
         chainInput("tie6ng1")

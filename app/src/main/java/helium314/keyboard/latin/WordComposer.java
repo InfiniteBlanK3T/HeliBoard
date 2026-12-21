@@ -418,6 +418,10 @@ public final class WordComposer {
         mAutoCorrection = autoCorrection;
     }
 
+    public void clearAutoCorrection() {
+        mAutoCorrection = null;
+    }
+
     /**
      * @return the auto-correction for this word, or null if none.
      */

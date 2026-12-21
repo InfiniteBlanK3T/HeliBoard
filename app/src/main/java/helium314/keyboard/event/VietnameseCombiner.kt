@@ -4,7 +4,6 @@ package helium314.keyboard.event
 
 import android.text.InputType
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
-import helium314.keyboard.latin.common.Constants
 import helium314.keyboard.latin.common.isEmoji
 import helium314.keyboard.latin.settings.Settings
 import java.text.Normalizer
@@ -49,13 +48,23 @@ class VietnameseCombiner(
         // VNI users need to reach the digit modifiers on another page.
         if (event.keyCode in NON_COMMITTING_KEYS) return event
 
+        // Text restored from the editor (recorrection, resumed suggestions) is already
+        // displayed text. Replaying it as raw keystrokes would re-apply modifiers and turn
+        // e.g. "test" into "tét" or reopen escaped literals. Keep it as-is instead.
+        if (event.isAlreadyTyped) {
+            val codePoint = event.codePoint
+            if (codePoint != Event.NOT_A_CODE_POINT && Character.isValidCodePoint(codePoint)) {
+                composition.appendDisplayText(codePoint)
+                return Event.createConsumedEvent(event)
+            }
+            return event
+        }
+
         if (event.keyCode == KeyCode.DELETE) {
             if (composition.deleteLast()) {
-                if (composition.isEmpty) {
-                    composition.clear()
-                    // exit composing cleanly, mirroring HangulCombiner / BnKhiproCombiner
-                    return Event.createHardwareKeypressEvent(0x20, Constants.CODE_SPACE, 0, event, event.isKeyRepeat)
-                }
+                if (composition.isEmpty) composition.clear()
+                // The consumed DELETE is handled by InputLogic.handleConsumedEvent, which clears
+                // the composing span when the composition becomes empty.
                 return Event.createConsumedEvent(event)
             }
             // no composing state -> let backspace propagate to the editor
@@ -184,7 +193,8 @@ class VietnameseComposition(
         val base: Char,
         var shape: Shape = Shape.NONE,
         val upper: Boolean = false,
-        val syntheticHorn: Boolean = false
+        val syntheticHorn: Boolean = false,
+        var autoHorn: Boolean = false
     )
 
     private enum class Shape { NONE, CIRCUMFLEX, BREVE, HORN, STROKE }
@@ -224,6 +234,54 @@ class VietnameseComposition(
         if (!applyKey(codePoint)) {
             appendLiteral(String(Character.toChars(codePoint)))
         }
+    }
+
+    /**
+     * Appends one already displayed code point without interpreting it as a keystroke.
+     * Letters (including precomposed Vietnamese ones) become units so later typing and
+     * deletion continue to work on the syllable structure.
+     */
+    fun appendDisplayText(codePoint: Int) {
+        val c = if (codePoint in 0..0xFFFF) codePoint.toChar() else null
+        if (c != null && Character.isLetter(c)) {
+            val decomposed = Normalizer.normalize(c.toString(), Normalizer.Form.NFD)
+            val baseChar = decomposed[0].lowercaseChar()
+            var shape = Shape.NONE
+            var tone = Tone.NONE
+            for (i in 1 until decomposed.length) {
+                when (decomposed[i]) {
+                    COMBINING_CIRCUMFLEX -> shape = Shape.CIRCUMFLEX
+                    COMBINING_BREVE -> shape = Shape.BREVE
+                    COMBINING_HORN -> shape = Shape.HORN
+                    COMBINING_ACUTE -> tone = Tone.ACUTE
+                    COMBINING_GRAVE -> tone = Tone.GRAVE
+                    COMBINING_HOOK_ABOVE -> tone = Tone.HOOK
+                    COMBINING_TILDE -> tone = Tone.TILDE
+                    COMBINING_DOT_BELOW -> tone = Tone.DOT
+                }
+            }
+            if (baseChar == 'd' && c.toString() == "đ") {
+                shape = Shape.STROKE
+            }
+            if (baseChar in 'a'..'z') {
+                val run = currentRun
+                val toneFits = tone != Tone.NONE && run != null && run.tone == Tone.NONE
+                val startRun = tone == Tone.NONE || toneFits
+                if (startRun) {
+                    appendLetter(baseChar, c.isUpperCase(), shape)
+                    if (toneFits) run.tone = tone
+                } else {
+                    // A precomposed letter carrying its own tone that cannot share the current
+                    // run's tone: keep it separate so neither tone is lost or moved.
+                    val newRun = Run()
+                    newRun.units.add(Unit(baseChar, shape, c.isUpperCase()))
+                    newRun.tone = tone
+                    elements.add(newRun)
+                }
+                return
+            }
+        }
+        appendLiteral(String(Character.toChars(codePoint)))
     }
 
     /** Deletes the last displayed character. Returns false if the composition is empty. */
@@ -326,6 +384,7 @@ class VietnameseComposition(
                 } else {
                     last.shape = target
                     run.pinnedToneTarget = null
+                    promoteUoHorns(run)
                 }
                 return true
             }
@@ -439,7 +498,7 @@ class VietnameseComposition(
             if (i == glideUIndex) continue
             val unit = units[i]
             if (unit.base !in validBases) continue
-            if (unit.shape != shape) {
+            if (unit.shape != shape || (shape == Shape.HORN && unit.base == 'u' && unit.autoHorn)) {
                 targetIndex = i
                 break
             }
@@ -458,13 +517,15 @@ class VietnameseComposition(
         if (targetIndex == -1) return false
 
         val target = units[targetIndex]
-        if (target.shape == shape) {
+        if (target.shape == shape && !(shape == Shape.HORN && target.base == 'u' && target.autoHorn)) {
             target.shape = Shape.NONE
             run.pinnedToneTarget = null
             appendLiteral(c.toString())
         } else {
             target.shape = shape
+            if (shape == Shape.HORN && target.base == 'u') target.autoHorn = false
             run.pinnedToneTarget = null
+            promoteUoHorns(run)
         }
         return true
     }
@@ -501,28 +562,35 @@ class VietnameseComposition(
         } else {
             run.units.add(unit)
             run.pinnedToneTarget = null
+            promoteUoHorns(run)
         }
     }
 
-    private fun renderRun(run: Run, sb: StringBuilder) {
-        val target = toneTargetUnit(run)
-        val forcedHorn = BooleanArray(run.units.size)
-        // "uơ" followed by another letter is spelled "ươ" (e.g. duowng / duong7 -> dương),
-        // while a final "uơ" stays as in thuở. Do not touch the glide u of "qu".
+    /**
+     * "uơ" followed by another letter is spelled "ươ" (e.g. duowng / duong7 -> dương),
+     * while a final "uơ" stays as in thuở. Do not touch the glide u of "qu".
+     * Store the horn on the u once the syllable grows, so deleting trailing
+     * characters later does not revert ư back to u.
+     */
+    private fun promoteUoHorns(run: Run) {
         val glideUIndex = if (run.units.size >= 2 && run.units[0].base == 'q' && run.units[1].base == 'u') 1 else -1
         for (i in 0 until run.units.size - 2) {
             if (i == glideUIndex) continue
             val u = run.units[i]
             val o = run.units[i + 1]
             if (u.base == 'u' && u.shape == Shape.NONE && o.base == 'o' && o.shape == Shape.HORN) {
-                forcedHorn[i] = true
+                u.shape = Shape.HORN
+                u.autoHorn = true
             }
         }
+    }
+
+    private fun renderRun(run: Run, sb: StringBuilder) {
+        val target = toneTargetUnit(run)
         for (i in run.units.indices) {
             val unit = run.units[i]
-            val shape = if (forcedHorn[i]) Shape.HORN else unit.shape
             val tone = if (unit === target) run.tone else Tone.NONE
-            sb.append(renderUnit(unit, shape, tone))
+            sb.append(renderUnit(unit, unit.shape, tone))
         }
     }
 

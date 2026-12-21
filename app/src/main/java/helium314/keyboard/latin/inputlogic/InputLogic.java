@@ -664,6 +664,29 @@ public final class InputLogic {
             mConnection.commitText(textToCommit, 1);
             inputTransaction.setDidAffectContents();
         }
+        if (event.getKeyCode() == KeyCode.DELETE) {
+            // A combiner handled this backspace itself; mirror handleBackspaceEvent's
+            // state updates so shift/auto-caps and suggestions stay correct.
+            mDeleteCount++;
+            final int shiftUpdateKind = event.isKeyRepeat() && mConnection.getExpectedSelectionStart() > 0
+                    ? InputTransaction.SHIFT_UPDATE_LATER
+                    : InputTransaction.SHIFT_UPDATE_NOW;
+            inputTransaction.requireShiftUpdate(shiftUpdateKind);
+            mWordComposer.clearAutoCorrection();
+            mSpaceState = SpaceState.NONE;
+            mConnection.beginBatchEdit();
+            if (mWordComposer.isComposingWord()) {
+                setComposingTextInternal(mWordComposer.getTypedWord(), 1);
+            } else {
+                // Composition became empty: clear its last character from the editor.
+                mConnection.commitText("", 1);
+            }
+            mConnection.endBatchEdit();
+            updateInlineEmojiSearch();
+            inputTransaction.setDidAffectContents();
+            inputTransaction.setRequiresUpdateSuggestions();
+            return;
+        }
         if (mWordComposer.isComposingWord()) {
             // Combiner auto-space after suggestion: when the user picks a suggestion (or types
             // punctuation) and starts composing the next word, insert the space automatically,
