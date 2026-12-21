@@ -81,6 +81,7 @@ fun AdvancedSettingsScreen(
         Settings.PREF_ABC_AFTER_CLIP,
         Settings.PREF_CUSTOM_CURRENCY_KEY,
         Settings.PREF_MORE_POPUP_KEYS,
+        Settings.PREF_VIETNAMESE_MODERN_TONE,
         Settings.PREF_TIMESTAMP_FORMAT,
         SettingsWithoutKey.BACKUP_RESTORE,
         if (BuildConfig.DEBUG || prefs.getBoolean(DebugSettings.PREF_SHOW_DEBUG_SETTINGS, Defaults.PREF_SHOW_DEBUG_SETTINGS))
@@ -229,6 +230,10 @@ fun createAdvancedSettings(context: Context) = listOf(
             stringResource(LocaleKeyboardInfos.morePopupKeysResId(setting)) to setting
         }
         ListPreference(it, items, Defaults.PREF_MORE_POPUP_KEYS) { KeyboardLayoutSet.onSystemLocaleChanged() }
+    },
+    Setting(context, Settings.PREF_VIETNAMESE_MODERN_TONE,
+        R.string.prefs_vietnamese_modern_tone, R.string.prefs_vietnamese_modern_tone_summary) {
+        SwitchPreference(it, Defaults.PREF_VIETNAMESE_MODERN_TONE)
     },
     Setting(context, SettingsWithoutKey.BACKUP_RESTORE, R.string.backup_restore_title) {
         BackupRestorePreference(it)
